@@ -982,7 +982,12 @@ function duoContinue(){
   if(s.qi>=s.queue.length){duoFinish();return}
   render();
 }
-function duoSpeak(wi){try{const e=DICT[wi];if(!e||!("speechSynthesis" in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(e[1]);u.lang="en-US";u.rate=0.85;speechSynthesis.speak(u)}catch(_){}}
+function duoRespell(ipa){let s=String(ipa||"");
+ const rep=[["j","y"],["d\u0292","j"],["t\u0283","ch"],["a\u028a","ow"],["\u0254\u026a","oy"],["e\u026a","ay"],["o\u028a","oh"],["\u0283","sh"],["\u0292","zh"],["\u014b","ng"],["\u03b8","th"],["\u00f0","th"],["\u0251","ah"],["\u0254","aw"],["\u028c","uh"],["\u0259","uh"],["\u025b","eh"],["\u028a","oo"],["\u025a","er"],["\u025d","er"],["\u0279","r"],["\u00e6","a"],["i","ee"],["u","oo"]];
+ for(const [a,b] of rep)s=s.split(a).join(b);
+ s=s.replace(/([bcdfghklmnpqrstvwxz])a\u026a/g,"$1y").replace(/a\u026a/g,"eye");
+ return s}
+function duoSpeak(wi){try{const e=DICT[wi];if(!e||!("speechSynthesis" in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(duoRespell(e[1]));u.lang="en-US";u.rate=0.85;speechSynthesis.speak(u)}catch(_){}}
 function duoMatchTap(side,wi){
   const s=studyState,q=duoCur();if(!s||!q||q.type!=="match"||s.phase!=="answer")return;
   if(q.solved.includes(wi))return;
