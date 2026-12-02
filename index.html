@@ -295,6 +295,9 @@
 .duo-mt.sel{border-color:#84d8ff;background:#ddf4ff;color:#1899d6}
 .duo-mt.done{border-color:#a5ed6e;background:#d7ffb8;color:#58a700;opacity:.75;cursor:default}
 .duo-mt.flash{border-color:#ff4b4b;background:#ffdfe0;color:#ea2b2b}
+.duo-speak{display:block;margin:10px auto 0;border:2px solid #e5e5e5;border-bottom:4px solid #e5e5e5;background:#fff;border-radius:999px;width:54px;height:40px;font-size:19px;cursor:pointer}
+.duo-speak:active{transform:translateY(2px);border-bottom-width:2px}
+.duo-speak.sm{display:inline-block;margin:0 0 0 8px;width:40px;height:30px;font-size:14px;vertical-align:middle}
 .duo-result{text-align:center;padding-top:34px}
 .duo-mascot-big{font-size:76px;line-height:1.1}
 .duo-result-title{font-size:26px;font-weight:800;margin:10px 0 20px;color:#3c3c3c}
@@ -979,10 +982,11 @@ function duoContinue(){
   if(s.qi>=s.queue.length){duoFinish();return}
   render();
 }
+function duoSpeak(wi){try{const e=DICT[wi];if(!e||!("speechSynthesis" in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(e[1]);u.lang="en-US";u.rate=0.85;speechSynthesis.speak(u)}catch(_){}}
 function duoMatchTap(side,wi){
   const s=studyState,q=duoCur();if(!s||!q||q.type!=="match"||s.phase!=="answer")return;
   if(q.solved.includes(wi))return;
-  if(side==="L")q.selL=q.selL===wi?null:wi;else q.selR=q.selR===wi?null:wi;
+  if(side==="L"){q.selL=q.selL===wi?null:wi;if(q.selL!==null)duoSpeak(wi)}else q.selR=q.selR===wi?null:wi;
   if(q.selL!==null&&q.selR!==null){
     if(q.selL===q.selR){q.solved.push(q.selL);duoSfx(true)}
     else{q.err++;q.flash=[q.selL,q.selR];duoSfx(false);setTimeout(()=>{const cq=duoCur();if(cq&&cq.type==="match"){cq.flash=null;if(studyState&&studyState.screen==="lesson")render()}},480)}
@@ -1054,7 +1058,7 @@ function duoRenderLesson(){
   }else{
     const e=DICT[q.w];
     const label=q.mode==="nu2ja"?t("duoMeanQ"):q.mode==="ja2nu"?t("duoScriptQ"):t("duoReadQ");
-    const word=q.mode==="ja2nu"?`<div class="duo-q-word-ja">${esc(e[2])}</div>`:`<div class="duo-q-word nu-font">${esc(e[4])}</div>${q.mode==="nu2ja"?`<div class="duo-q-read">${esc(e[0])} /${esc(e[1])}/</div>`:""}`;
+    const word=q.mode==="ja2nu"?`<div class="duo-q-word-ja">${esc(e[2])}</div>`:`<div class="duo-q-word nu-font">${esc(e[4])}</div>${q.mode==="nu2ja"?`<div class="duo-q-read">${esc(e[0])} /${esc(e[1])}/</div>`:""}<button type="button" class="duo-speak" data-duo-speak="${q.w}" aria-label="読み上げ">🔊</button>`;
     const opts=q.opts.map(wi=>{
       const oe=DICT[wi];
       let cls="duo-opt";
@@ -1068,7 +1072,7 @@ function duoRenderLesson(){
   let foot="";
   if(s.phase==="feedback"){
     const e=q.type==="mc"?DICT[q.w]:null;
-    const detail=e?`<div class="duo-fb-detail"><span class="nu-font">${esc(e[4])}</span> ${esc(e[0])} /${esc(e[1])}/ ・ ${esc(e[2])}</div>`:"";
+    const detail=e?`<div class="duo-fb-detail"><span class="nu-font">${esc(e[4])}</span> ${esc(e[0])} /${esc(e[1])}/ ・ ${esc(e[2])}<button type="button" class="duo-speak sm" data-duo-speak="${q.w}" aria-label="読み上げ">🔊</button></div>`:"";
     foot=`<div class="duo-fb ${s.lastOk?"ok":"ng"}"><div class="duo-fb-row"><span class="duo-mascot">🦉</span><div><div class="duo-fb-title">${esc(s.lastOk?t("duoCorrect"):t("duoWrong"))}</div>${s.lastOk?"":`<div class="duo-fb-sub">${esc(t("duoAnswer"))}</div>`}${detail}</div></div><button type="button" class="duo-check ${s.lastOk?"":"ng"}" data-duo-continue>${esc(t("duoContinue"))}</button></div>`;
   }else if(q.type==="mc"){
     foot=`<button type="button" class="duo-check" data-duo-check ${s.sel===null?"disabled":""}>${esc(t("duoCheck"))}</button>`;
@@ -1090,7 +1094,7 @@ function duoRenderCards(){
   const body=s.flipped
     ?`<div class="duo-flash-word nu-font">${esc(e[4])}</div><div class="duo-flash-back">${esc(e[0])} /${esc(e[1])}/<br>${esc(e[2])}</div>`
     :`<div class="duo-flash-word nu-font">${esc(e[4])}</div><div class="duo-flash-hint">${esc(t("studyTapCard"))}</div>`;
-  return `<div class="duo-wrap"><div class="duo-top"><button type="button" class="duo-quit" data-duo-path aria-label="✕">✕</button><span class="duo-card-count">${s.cardIdx+1} / ${s.deck.length}</span><span class="duo-card-cat">${esc(e[3])}</span></div><button type="button" class="duo-flash" data-duo-flip>${body}</button><div class="duo-card-btns"><button type="button" class="duo-prac-btn" data-duo-cardnav="-1">${esc(t("studyPrev"))}</button><button type="button" class="duo-prac-btn" data-duo-reshuffle>${esc(t("studyShuffle"))}</button><button type="button" class="duo-prac-btn" data-duo-cardnav="1">${esc(t("studyNextCard"))}</button></div></div>`;
+  return `<div class="duo-wrap"><div class="duo-top"><button type="button" class="duo-quit" data-duo-path aria-label="✕">✕</button><span class="duo-card-count">${s.cardIdx+1} / ${s.deck.length}</span><span class="duo-card-cat">${esc(e[3])}</span></div><button type="button" class="duo-flash" data-duo-flip>${body}</button><button type="button" class="duo-speak" data-duo-speak="${s.deck[s.cardIdx]}" aria-label="読み上げ">🔊</button><div class="duo-card-btns"><button type="button" class="duo-prac-btn" data-duo-cardnav="-1">${esc(t("studyPrev"))}</button><button type="button" class="duo-prac-btn" data-duo-reshuffle>${esc(t("studyShuffle"))}</button><button type="button" class="duo-prac-btn" data-duo-cardnav="1">${esc(t("studyNextCard"))}</button></div></div>`;
 }
 function renderStudy(){
   if(!studyState)studyState={screen:"path"};
@@ -1106,6 +1110,8 @@ app.addEventListener("click",event=>{
   if(L){const pr=L.dataset.duoLesson.split(":").map(Number);duoStartLesson(pr[0],pr[1],false);return}
   if(event.target.closest("[data-duo-practice]")){duoStartLesson(-1,0,true);return}
   if(event.target.closest("[data-duo-cards]")){duoStartCards();return}
+  const SP=event.target.closest("[data-duo-speak]");
+  if(SP){duoSpeak(Number(SP.dataset.duoSpeak));return}
   const O=event.target.closest("[data-duo-opt]");
   if(O&&studyState&&studyState.phase==="answer"){studyState.sel=Number(O.dataset.duoOpt);render();return}
   if(event.target.closest("[data-duo-check]")){duoCheck();return}
