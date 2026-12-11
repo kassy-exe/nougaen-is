@@ -606,6 +606,7 @@ function applyBrandIcons(){document.querySelectorAll("img.brand-icon").forEach(i
 function renderHome(){const apps=homeApps();const pages=[];const ps=homePageSize();for(let i=0;i<apps.length;i+=ps)pages.push(apps.slice(i,i+ps));if(!pages.length)pages.push([]);if(homePage>=pages.length)homePage=pages.length-1;if(homePage<0)homePage=0;return `<div class="home-pages"><div class="home-track" id="homeTrack" style="transform:translateX(-${homePage*100}%)">${pages.map(pg=>`<div class="home-page"><div class="app-grid">${pg.map(appCard).join("")}</div></div>`).join("")}</div></div>${pages.length>1?`<div class="hpage-dots">${pages.map((_,i)=>`<span class="hpage-dot${i===homePage?" on":""}" data-hpage="${i}"></span>`).join("")}</div>`:""}<div class="dock">${dockApps().map(appCard).join("")}</div><a class="gsearch" href="#/app/ai" data-opensearch aria-label="${esc(t("ai"))}"><span class="g-logo">G</span><span class="g-hint">${esc(t("ai"))} · Gemini</span><span class="g-lens">◎</span></a>`}
 function renderApps(){return `<p class="eyebrow">${esc(t("statusLine"))}</p><h1 class="page-title">${esc(t("apps"))}</h1><p class="page-subtitle">${esc(t("homeIntro"))}</p><div class="list">${allApps().map(x=>listItem(x,x.href||`#/app/${x.id}`)).join("")}${listItem({icon:"✎",nameKey:"customize"},"#/customize")}</div>`}
 const UPDATES=[
+{v:"8.11",date:"2026-12-11",ja:{t:"画面のまま砮幻翻訳",items:["ブラウザで画面レイアウトそのまま、文字だけ砮幻に翻訳して表示できるようにした"]},en:{t:"In-place page translation",items:["Translate the page text into NougÆn while keeping the page layout"]}},
 {v:"8.10",date:"2026-12-11",ja:{t:"ブラウザ遷移ガード",items:["画面表示でページ側の遷移を横取りして、真っ白にならずにそのページを開き直すようにした"]},en:{t:"Browser navigation guard",items:["Page-view navigations are intercepted and reopened in the app instead of going blank"]}},
 {v:"8.9",date:"2026-12-11",ja:{t:"ブラウザJS有効化",items:["ブラウザの画面表示でページのJavaScriptも動くようにした"]},en:{t:"Browser JavaScript enabled",items:["Page JavaScript now runs in the browser page view"]}},
 {v:"8.8",date:"2026-12-11",ja:{t:"ブラウザ画面表示",items:["ブラウザで本文だけでなくページ画面そのものを表示するようにした（画面／原文／砮幻の切替）","画面内のリンクをタップするとそのページへ移動する"]},en:{t:"Browser page view",items:["The browser now shows the page itself, not just its text (Page / Original / NougÆn tabs)","Tapping a link in the page view navigates to that page"]}},
@@ -670,7 +671,7 @@ async function trRun(){
   }catch(e){trState.err=t("aiError")+": "+(e&&e.message?e.message:String(e))}
   trState.busy=false;render();
 }
-let brState={url:"",title:"",paras:[],nuParas:null,busy:false,trBusy:false,prog:"",err:"",showNu:false,trunc:false,html:"",pageHtml:"",view:"page"};
+let brState={url:"",title:"",paras:[],nuParas:null,busy:false,trBusy:false,prog:"",err:"",showNu:false,trunc:false,html:"",pageHtml:"",nuPageHtml:"",view:"page"};
 function brNormUrl(v){let u=String(v||"").trim();if(!u)return "";if(!/^https?:\/\//i.test(u))u="https://"+u;try{return new URL(u).href}catch(_){return ""}}
 function brCleanMd(md){
   let s=String(md||"");
@@ -695,7 +696,19 @@ function brParseHtml(html){
   const paras=Array.from(root.querySelectorAll("h1,h2,h3,p,li")).map(el=>({h:/^H[123]$/.test(el.tagName),p:el.textContent.replace(/\s+/g," ").trim()})).filter(x=>x.p.length>=(x.h?2:8)).map(x=>x.p);
   return {title,paras};
 }
-function brBuildPageHtml(html,url){
+let brFontCssCache="";
+function brFontCss(){
+  if(brFontCssCache)return brFontCssCache;
+  try{
+    for(const sh of document.styleSheets){
+      for(const r of sh.cssRules||[]){
+        if(r.type===5&&/Nougaen/.test(r.cssText)){brFontCssCache=r.cssText;return brFontCssCache}
+      }
+    }
+  }catch(_){ }
+  return "";
+}
+function brBuildPageHtml(html,url,nu){
   const doc=new DOMParser().parseFromString(html,"text/html");
   doc.querySelectorAll("meta[http-equiv='Content-Security-Policy' i]").forEach(el=>el.remove());
   const base=doc.createElement("base");base.href=url;
@@ -706,7 +719,7 @@ function brBuildPageHtml(html,url){
     +"try{Location.prototype.assign=function(u){nav(u)};Location.prototype.replace=function(u){nav(u)}}catch(e){}"
     +"window.addEventListener('beforeunload',function(e){e.preventDefault();e.returnValue=''})"
     +"})();";
-  const st=doc.createElement("style");st.textContent="img,video{max-width:100%!important;height:auto}body{overflow-x:hidden}";
+  const st=doc.createElement("style");st.textContent="img,video{max-width:100%!important;height:auto}body{overflow-x:hidden}"+(nu?brFontCss()+"body,body *:not(i):not(svg):not(path){font-family:\"Nougaen\",sans-serif!important}":"");
   if(doc.head){doc.head.prepend(guard);doc.head.prepend(base);doc.head.appendChild(st)}
   return "<!DOCTYPE html>"+doc.documentElement.outerHTML;
 }
@@ -742,7 +755,7 @@ async function brLoad(raw){
   if(brState.busy)return;
   const url=brNormUrl(raw!==undefined?raw:(document.getElementById("brUrl")?.value||""));
   if(!url){brState.err="Invalid URL";render();return}
-  brState.url=url;brState.busy=true;brState.err="";brState.nuParas=null;brState.showNu=false;brState.view="page";brState.title="";brState.paras=[];brState.trunc=false;brState.html="";brState.pageHtml="";render();
+  brState.url=url;brState.busy=true;brState.err="";brState.nuParas=null;brState.showNu=false;brState.view="page";brState.title="";brState.paras=[];brState.trunc=false;brState.html="";brState.pageHtml="";brState.nuPageHtml="";render();
   try{
     let title="",paras=[],html="";
     const proxy=aiGetProxy();
@@ -775,37 +788,87 @@ async function brLoad(raw){
   brState.busy=false;render();
 }
 async function brTranslate(){
-  if(brState.trBusy||!brState.paras.length)return;
+  if(brState.trBusy||(!brState.paras.length&&!brState.html))return;
   const proxy=aiGetProxy(),keyInfo=aiGetKey();
   if(!proxy&&!keyInfo.key){brState.err=t("aiNeedSetup");render();return}
-  brState.trBusy=true;brState.err="";brState.nuParas=[];brState.showNu=true;brState.view="nu";render();
-  const chunks=[];let cur="";
-  for(const p of brState.paras){if(cur&&(cur.length+p.length+2>1200)){chunks.push(cur);cur=""}cur=cur?cur+"\n\n"+p:p}
-  if(cur)chunks.push(cur);
-  const instr="次の文章はウェブページの本文です。NougÆn語（砮文字）に翻訳してください。手順: 文ごとに主語・動詞・目的語・時制・否定・感情に分解し、辞書にある単語だけを文法の語順（動詞は2番目、時制語は文頭、否定の⟨no⟩は動詞の直前、感情語は文末）に当てはめる。辞書にない語は音字で勝手に作らず、¿英語¿の形で補うこと。出力は翻訳文だけで、説明や見出しは書かない。段落の区切り（空行）は元のまま保つこと。語幹字は⟨名前⟩の形、音字はIPAの文字で書くこと。";
+  brState.trBusy=true;brState.err="";render();
+  const instr="次の各行はウェブページの文字です。行ごとにNougÆn語（砮文字）に翻訳してください。手順: 文ごとに主語・動詞・目的語・時制・否定・感情に分解し、辞書にある単語だけを文法の語順（動詞は2番目、時制語は文頭、否定の⟨no⟩は動詞の直前、感情語は文末）に当てはめる。辞書にない語は音字で勝手に作らず、¿英語¿の形で補うこと。出力は元の番号を付けた翻訳行だけで、説明や見出しは書かない。語幹字は⟨名前⟩の形、音字はIPAの文字で書くこと。数字や記号だけの行はそのまま返すこと。";
   try{
-    for(let i=0;i<chunks.length;i++){
-      brState.prog=(i+1)+"/"+chunks.length;render();
-      const body={contents:[{role:"user",parts:[{text:instr+"\n\n本文:\n"+chunks[i]}]}],systemInstruction:{parts:[{text:NU_PACK}]}};
-      const d=await aiFetchJson(body);
-      const ans=d?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
-      if(!ans)throw new Error("empty response");
-      aiBumpUsage(d?.usageMetadata?.totalTokenCount);
-      for(const para of nuFromAi(ans).split(/\n\s*\n/))if(para.trim())brState.nuParas.push(para.trim());
-      render();
+    if(brState.html){
+      const doc=new DOMParser().parseFromString(brState.html,"text/html");
+      const walker=doc.createTreeWalker(doc.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>{
+        const tag=n.parentElement&&n.parentElement.tagName;
+        if(/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|CODE|PRE|SVG)$/.test(tag||""))return NodeFilter.FILTER_REJECT;
+        const txt=n.nodeValue.replace(/\s+/g," ").trim();
+        return txt.length>=2&&/[\p{L}]/u.test(txt)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT;
+      }});
+      const nodes=[];let node;
+      while((node=walker.nextNode()))nodes.push(node);
+      const uniq=[];const seen=new Map();
+      for(const n of nodes){
+        const txt=n.nodeValue.replace(/\s+/g," ").trim();
+        if(!seen.has(txt)){seen.set(txt,uniq.length);uniq.push(txt)}
+      }
+      const capped=[];let total=0;
+      for(const u of uniq){if(total+u.length>9000)break;capped.push(u);total+=u.length}
+      const translated=new Map();
+      const chunks=[];let cur=[],curLen=0;
+      for(const u of capped){
+        if(cur.length&&curLen+u.length>1200){chunks.push(cur);cur=[];curLen=0}
+        cur.push(u);curLen+=u.length+8;
+      }
+      if(cur.length)chunks.push(cur);
+      for(let i=0;i<chunks.length;i++){
+        brState.prog=(i+1)+"/"+chunks.length;render();
+        const list=chunks[i].map((u,j)=>(j+1)+". "+u).join("\n");
+        const body={contents:[{role:"user",parts:[{text:instr+"\n\n"+list}]}],systemInstruction:{parts:[{text:NU_PACK}]}};
+        const d=await aiFetchJson(body);
+        const ans=d?.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("")||"";
+        aiBumpUsage(d?.usageMetadata?.totalTokenCount);
+        for(const line of ans.split(/\n/)){
+          const m=line.match(/^\s*(\d+)[.)、]\s*(.+)$/);
+          if(m){const src=chunks[i][Number(m[1])-1];if(src)translated.set(src,nuFromAi(m[2].trim()))}
+        }
+      }
+      for(const n of nodes){
+        const txt=n.nodeValue.replace(/\s+/g," ").trim();
+        if(translated.has(txt))n.nodeValue=translated.get(txt);
+      }
+      doc.querySelectorAll("[placeholder]").forEach(el=>{
+        const txt=(el.getAttribute("placeholder")||"").trim();
+        if(translated.has(txt))el.setAttribute("placeholder",translated.get(txt));
+      });
+      brState.nuPageHtml=brBuildPageHtml("<!DOCTYPE html>"+doc.documentElement.outerHTML,brState.url,true);
+      brState.view="nu";brState.showNu=true;
+    }else{
+      brState.nuParas=[];brState.showNu=true;brState.view="nu";render();
+      const chunks=[];let cur="";
+      for(const p of brState.paras){if(cur&&(cur.length+p.length+2>1200)){chunks.push(cur);cur=""}cur=cur?cur+"\n\n"+p:p}
+      if(cur)chunks.push(cur);
+      for(let i=0;i<chunks.length;i++){
+        brState.prog=(i+1)+"/"+chunks.length;render();
+        const body={contents:[{role:"user",parts:[{text:instr+"\n\n本文:\n"+chunks[i]}]}],systemInstruction:{parts:[{text:NU_PACK}]}};
+        const d=await aiFetchJson(body);
+        const ans=d?.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("")||"";
+        if(!ans)throw new Error("empty response");
+        aiBumpUsage(d?.usageMetadata?.totalTokenCount);
+        for(const para of nuFromAi(ans).split(/\n\s*\n/))if(para.trim())brState.nuParas.push(para.trim());
+        render();
+      }
     }
-  }catch(e){brState.err=t("aiError")+": "+(e&&e.message?e.message:String(e));if(!brState.nuParas.length)brState.nuParas=null}
+  }catch(e){brState.err=t("aiError")+": "+(e&&e.message?e.message:String(e))}
   brState.trBusy=false;brState.prog="";render();
 }
 function renderBrowser(){
   const s=brState;
   const has=s.paras.length>0||!!s.html;
   const titleHtml=s.title?`<div class="br-title">${esc(s.title)}</div>`:"";
-  const view=(s.view==="page"&&s.pageHtml)?`<iframe class="br-frame" sandbox="allow-scripts allow-forms allow-popups allow-modals" srcdoc="${esc(s.pageHtml)}" onload="brFrameLoad(this)"></iframe>`
+  const view=(s.view==="nu"&&s.nuPageHtml)?`<iframe class="br-frame" sandbox="allow-scripts allow-forms allow-popups allow-modals" srcdoc="${esc(s.nuPageHtml)}" onload="brFrameLoad(this)"></iframe>`
+    :(s.view==="page"&&s.pageHtml)?`<iframe class="br-frame" sandbox="allow-scripts allow-forms allow-popups allow-modals" srcdoc="${esc(s.pageHtml)}" onload="brFrameLoad(this)"></iframe>`
     :(s.view==="nu"&&s.nuParas)?`<div class="br-body">${titleHtml}${s.nuParas.map(p=>`<p>${aiTextHtml(p)}</p>`).join("")}</div>`
     :has?`<div class="br-body">${titleHtml}${s.paras.map(p=>`<p>${esc(p)}</p>`).join("")}</div>`
     :`<p class="page-subtitle">${esc(t("brEmpty"))}</p>`;
-  return `<p class="eyebrow">${esc(t("browser"))}</p><h1 class="page-title">${esc(t("browser"))}</h1><p class="page-subtitle">${esc(t("brIntro"))}</p><div class="br-bar"><input class="ai-input br-url" id="brUrl" type="url" inputmode="url" autocomplete="off" placeholder="${esc(t("brUrlPh"))}" value="${esc(s.url)}"><button type="button" class="bj-btn bj-btn-primary" data-br-go ${s.busy?"disabled":""}>${esc(t("brGo"))}</button><button type="button" class="bj-btn" data-br-reload ${s.busy||!s.url?"disabled":""} aria-label="reload">↻</button></div>${s.busy?`<div class="ai-notice">${esc(t("brLoading"))}</div>`:""}${s.err?`<div class="ai-notice">${esc(s.err)}</div>`:""}${has?`<div class="ai-row" style="margin-top:12px"><button type="button" class="bj-btn ${s.view==="page"?"bj-btn-primary":""}" data-br-view="page" ${!s.pageHtml?"disabled":""}>${esc(t("brPage"))}</button><button type="button" class="bj-btn ${s.view==="orig"?"bj-btn-primary":""}" data-br-view="orig">${esc(t("brOrig"))}</button><button type="button" class="bj-btn ${s.view==="nu"?"bj-btn-primary":""}" data-br-view="nu" ${!s.nuParas&&!s.trBusy?"disabled":""}>${esc(t("brNu"))}</button>${!s.nuParas?`<button type="button" class="bj-btn bj-btn-primary" data-br-tr ${s.trBusy?"disabled":""}>${esc(t("brTranslate"))}</button>`:""}${s.trBusy?`<span class="br-prog">${esc(t("brTranslate"))} ${esc(s.prog)}</span>`:""}</div>`:""}${s.trunc?`<div class="ai-notice">${esc(t("brTrunc"))}</div>`:""}<div style="margin-top:14px">${view}</div>`;
+  return `<p class="eyebrow">${esc(t("browser"))}</p><h1 class="page-title">${esc(t("browser"))}</h1><p class="page-subtitle">${esc(t("brIntro"))}</p><div class="br-bar"><input class="ai-input br-url" id="brUrl" type="url" inputmode="url" autocomplete="off" placeholder="${esc(t("brUrlPh"))}" value="${esc(s.url)}"><button type="button" class="bj-btn bj-btn-primary" data-br-go ${s.busy?"disabled":""}>${esc(t("brGo"))}</button><button type="button" class="bj-btn" data-br-reload ${s.busy||!s.url?"disabled":""} aria-label="reload">↻</button></div>${s.busy?`<div class="ai-notice">${esc(t("brLoading"))}</div>`:""}${s.err?`<div class="ai-notice">${esc(s.err)}</div>`:""}${has?`<div class="ai-row" style="margin-top:12px"><button type="button" class="bj-btn ${s.view==="page"?"bj-btn-primary":""}" data-br-view="page" ${!s.pageHtml?"disabled":""}>${esc(t("brPage"))}</button><button type="button" class="bj-btn ${s.view==="orig"?"bj-btn-primary":""}" data-br-view="orig">${esc(t("brOrig"))}</button><button type="button" class="bj-btn ${s.view==="nu"?"bj-btn-primary":""}" data-br-view="nu" ${!s.nuParas&&!s.nuPageHtml&&!s.trBusy?"disabled":""}>${esc(t("brNu"))}</button>${!s.nuParas&&!s.nuPageHtml?`<button type="button" class="bj-btn bj-btn-primary" data-br-tr ${s.trBusy?"disabled":""}>${esc(t("brTranslate"))}</button>`:""}${s.trBusy?`<span class="br-prog">${esc(t("brTranslate"))} ${esc(s.prog)}</span>`:""}</div>`:""}${s.trunc?`<div class="ai-notice">${esc(t("brTrunc"))}</div>`:""}<div style="margin-top:14px">${view}</div>`;
 }
 function renderTranslate(){
   const r=trState.result;
