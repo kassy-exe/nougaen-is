@@ -606,6 +606,7 @@ function applyBrandIcons(){document.querySelectorAll("img.brand-icon").forEach(i
 function renderHome(){const apps=homeApps();const pages=[];const ps=homePageSize();for(let i=0;i<apps.length;i+=ps)pages.push(apps.slice(i,i+ps));if(!pages.length)pages.push([]);if(homePage>=pages.length)homePage=pages.length-1;if(homePage<0)homePage=0;return `<div class="home-pages"><div class="home-track" id="homeTrack" style="transform:translateX(-${homePage*100}%)">${pages.map(pg=>`<div class="home-page"><div class="app-grid">${pg.map(appCard).join("")}</div></div>`).join("")}</div></div>${pages.length>1?`<div class="hpage-dots">${pages.map((_,i)=>`<span class="hpage-dot${i===homePage?" on":""}" data-hpage="${i}"></span>`).join("")}</div>`:""}<div class="dock">${dockApps().map(appCard).join("")}</div><a class="gsearch" href="#/app/ai" data-opensearch aria-label="${esc(t("ai"))}"><span class="g-logo">G</span><span class="g-hint">${esc(t("ai"))} · Gemini</span><span class="g-lens">◎</span></a>`}
 function renderApps(){return `<p class="eyebrow">${esc(t("statusLine"))}</p><h1 class="page-title">${esc(t("apps"))}</h1><p class="page-subtitle">${esc(t("homeIntro"))}</p><div class="list">${allApps().map(x=>listItem(x,x.href||`#/app/${x.id}`)).join("")}${listItem({icon:"✎",nameKey:"customize"},"#/customize")}</div>`}
 const UPDATES=[
+{v:"8.10",date:"2026-12-11",ja:{t:"ブラウザ遷移ガード",items:["画面表示でページ側の遷移を横取りして、真っ白にならずにそのページを開き直すようにした"]},en:{t:"Browser navigation guard",items:["Page-view navigations are intercepted and reopened in the app instead of going blank"]}},
 {v:"8.9",date:"2026-12-11",ja:{t:"ブラウザJS有効化",items:["ブラウザの画面表示でページのJavaScriptも動くようにした"]},en:{t:"Browser JavaScript enabled",items:["Page JavaScript now runs in the browser page view"]}},
 {v:"8.8",date:"2026-12-11",ja:{t:"ブラウザ画面表示",items:["ブラウザで本文だけでなくページ画面そのものを表示するようにした（画面／原文／砮幻の切替）","画面内のリンクをタップするとそのページへ移動する"]},en:{t:"Browser page view",items:["The browser now shows the page itself, not just its text (Page / Original / NougÆn tabs)","Tapping a link in the page view navigates to that page"]}},
 {v:"8.7",date:"2026-12-03",ja:{t:"ブラウザ（砮幻翻訳）",items:["URLを開いて本文を取り出し、そのまま砮幻に翻訳して表示するブラウザを追加","原文と砮幻の表示を切り替えられる"]},en:{t:"Browser with NougÆn translation",items:["New browser app: open a URL, extract its text and translate it into NougÆn","Switch between the original text and the translation"]}},
@@ -698,11 +699,25 @@ function brBuildPageHtml(html,url){
   const doc=new DOMParser().parseFromString(html,"text/html");
   doc.querySelectorAll("meta[http-equiv='Content-Security-Policy' i]").forEach(el=>el.remove());
   const base=doc.createElement("base");base.href=url;
+  const guard=doc.createElement("script");
+  guard.textContent="(function(){var nav=function(u){try{parent.postMessage({brNav:new URL(u,document.baseURI).href},'*')}catch(e){}};"
+    +"document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href')||'';if(!h||h.charAt(0)==='#'||/^javascript:/i.test(h))return;e.preventDefault();nav(h)},true);"
+    +"document.addEventListener('submit',function(e){var f=e.target;if(!f)return;e.preventDefault();try{var u=new URL(f.getAttribute('action')||document.baseURI,document.baseURI);if((f.method||'get').toLowerCase()==='get'){new FormData(f).forEach(function(v,k){u.searchParams.set(k,String(v))})}nav(u.href)}catch(err){}},true);"
+    +"try{Location.prototype.assign=function(u){nav(u)};Location.prototype.replace=function(u){nav(u)}}catch(e){}"
+    +"window.addEventListener('beforeunload',function(e){e.preventDefault();e.returnValue=''})"
+    +"})();";
   const st=doc.createElement("style");st.textContent="img,video{max-width:100%!important;height:auto}body{overflow-x:hidden}";
-  if(doc.head){doc.head.prepend(base);doc.head.appendChild(st)}
+  if(doc.head){doc.head.prepend(guard);doc.head.prepend(base);doc.head.appendChild(st)}
   return "<!DOCTYPE html>"+doc.documentElement.outerHTML;
 }
+window.addEventListener("message",e=>{
+  const frame=document.querySelector("iframe.br-frame");
+  if(!frame||e.source!==frame.contentWindow)return;
+  if(e.data&&e.data.brNav)brLoad(e.data.brNav);
+});
 function brFrameLoad(frame){
+  const n=Number(frame.dataset.loads||0)+1;frame.dataset.loads=String(n);
+  if(n>1&&brState.pageHtml){frame.srcdoc=brState.pageHtml;return}
   try{
     const doc=frame.contentDocument;if(!doc)return;
     doc.addEventListener("click",e=>{
@@ -737,7 +752,7 @@ async function brLoad(raw){
         if(r.ok){html=await r.text();const got=brParseHtml(html);title=got.title;paras=got.paras}
       }catch(_){ }
     }
-    if(!paras.length){
+    if(!html){
       try{
         const r=await fetch("https://r.jina.ai/"+url);
         if(!r.ok)throw new Error("fetch "+r.status);
