@@ -606,6 +606,7 @@ function applyBrandIcons(){document.querySelectorAll("img.brand-icon").forEach(i
 function renderHome(){const apps=homeApps();const pages=[];const ps=homePageSize();for(let i=0;i<apps.length;i+=ps)pages.push(apps.slice(i,i+ps));if(!pages.length)pages.push([]);if(homePage>=pages.length)homePage=pages.length-1;if(homePage<0)homePage=0;return `<div class="home-pages"><div class="home-track" id="homeTrack" style="transform:translateX(-${homePage*100}%)">${pages.map(pg=>`<div class="home-page"><div class="app-grid">${pg.map(appCard).join("")}</div></div>`).join("")}</div></div>${pages.length>1?`<div class="hpage-dots">${pages.map((_,i)=>`<span class="hpage-dot${i===homePage?" on":""}" data-hpage="${i}"></span>`).join("")}</div>`:""}<div class="dock">${dockApps().map(appCard).join("")}</div><a class="gsearch" href="#/app/ai" data-opensearch aria-label="${esc(t("ai"))}"><span class="g-logo">G</span><span class="g-hint">${esc(t("ai"))} · Gemini</span><span class="g-lens">◎</span></a>`}
 function renderApps(){return `<p class="eyebrow">${esc(t("statusLine"))}</p><h1 class="page-title">${esc(t("apps"))}</h1><p class="page-subtitle">${esc(t("homeIntro"))}</p><div class="list">${allApps().map(x=>listItem(x,x.href||`#/app/${x.id}`)).join("")}${listItem({icon:"✎",nameKey:"customize"},"#/customize")}</div>`}
 const UPDATES=[
+{v:"8.9",date:"2026-12-11",ja:{t:"ブラウザJS有効化",items:["ブラウザの画面表示でページのJavaScriptも動くようにした"]},en:{t:"Browser JavaScript enabled",items:["Page JavaScript now runs in the browser page view"]}},
 {v:"8.8",date:"2026-12-11",ja:{t:"ブラウザ画面表示",items:["ブラウザで本文だけでなくページ画面そのものを表示するようにした（画面／原文／砮幻の切替）","画面内のリンクをタップするとそのページへ移動する"]},en:{t:"Browser page view",items:["The browser now shows the page itself, not just its text (Page / Original / NougÆn tabs)","Tapping a link in the page view navigates to that page"]}},
 {v:"8.7",date:"2026-12-03",ja:{t:"ブラウザ（砮幻翻訳）",items:["URLを開いて本文を取り出し、そのまま砮幻に翻訳して表示するブラウザを追加","原文と砮幻の表示を切り替えられる"]},en:{t:"Browser with NougÆn translation",items:["New browser app: open a URL, extract its text and translate it into NougÆn","Switch between the original text and the translation"]}},
 {v:"8.6",date:"2026-12-02",ja:{t:"画面サイズで表示を切り替え",items:["画面幅を取得してスマホ／タブレット／PC表示を自動で切り替え","タブレットはホーム6列、PCは8列。シェルも画面に合わせて広がる"]},en:{t:"Display adapts to screen size",items:["Reads the screen width and switches between phone, tablet and PC layouts automatically","Tablet home grid is 6 columns, PC is 8, and the shell grows with the screen"]}},
@@ -695,8 +696,7 @@ function brParseHtml(html){
 }
 function brBuildPageHtml(html,url){
   const doc=new DOMParser().parseFromString(html,"text/html");
-  doc.querySelectorAll("script,iframe,object,embed,noscript,link[rel='preload'],link[rel='prefetch'],meta[http-equiv='refresh' i],meta[http-equiv='Content-Security-Policy' i]").forEach(el=>el.remove());
-  doc.querySelectorAll("*").forEach(el=>{for(const a of Array.from(el.attributes||[])){if(/^on/i.test(a.name))el.removeAttribute(a.name)}});
+  doc.querySelectorAll("meta[http-equiv='Content-Security-Policy' i]").forEach(el=>el.remove());
   const base=doc.createElement("base");base.href=url;
   const st=doc.createElement("style");st.textContent="img,video{max-width:100%!important;height:auto}body{overflow-x:hidden}";
   if(doc.head){doc.head.prepend(base);doc.head.appendChild(st)}
@@ -786,7 +786,7 @@ function renderBrowser(){
   const s=brState;
   const has=s.paras.length>0||!!s.html;
   const titleHtml=s.title?`<div class="br-title">${esc(s.title)}</div>`:"";
-  const view=(s.view==="page"&&s.pageHtml)?`<iframe class="br-frame" sandbox="allow-same-origin allow-forms" srcdoc="${esc(s.pageHtml)}" onload="brFrameLoad(this)"></iframe>`
+  const view=(s.view==="page"&&s.pageHtml)?`<iframe class="br-frame" sandbox="allow-scripts allow-forms allow-popups allow-modals" srcdoc="${esc(s.pageHtml)}" onload="brFrameLoad(this)"></iframe>`
     :(s.view==="nu"&&s.nuParas)?`<div class="br-body">${titleHtml}${s.nuParas.map(p=>`<p>${aiTextHtml(p)}</p>`).join("")}</div>`
     :has?`<div class="br-body">${titleHtml}${s.paras.map(p=>`<p>${esc(p)}</p>`).join("")}</div>`
     :`<p class="page-subtitle">${esc(t("brEmpty"))}</p>`;
